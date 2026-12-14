@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead? Screenshots help.
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Start Rootlet  2. Start the game and log in  3. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Rootlet version
+      description: Shown in About.
+    validations: {required: true}
+  - type: input
+    id: game
+    attributes:
+      label: Game version / patch
+      description: Packet formats change per patch, so this matters.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game display mode
+      options: [Windowed, Borderless, Exclusive fullscreen]
+  - type: checkboxes
+    id: order
+    attributes:
+      label: Checks
+      options:
+        - label: I started Rootlet before logging in to the game
+        - label: I ran Rootlet as administrator
+  - type: textarea
+    id: logs
+    attributes:
+      label: Status messages / logs
+      description: Turn on "Show status and debug messages" in Settings and paste what the bottom line says.
+      render: text

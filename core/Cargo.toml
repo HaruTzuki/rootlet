@@ -1,0 +1,11 @@
+[package]
+name = "rootlet-core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+auto-artifactarium = { git = "https://github.com/konkers/auto-artifactarium", rev = "7dafbf0af0bfece23e46382dd3f991d39a5436ac", version = "1.4.0" }
+base64 = "0.23.1"
+pktmon = "0.6.2"
+serde_json = "1.0.157"

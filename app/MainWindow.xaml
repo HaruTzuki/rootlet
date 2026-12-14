@@ -1,0 +1,61 @@
+<Window x:Class="Rootlet.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Rootlet.App"
+        Title="Rootlet" Icon="app.ico" Width="480" Height="700" MinWidth="420" MinHeight="520"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="14"
+        WindowStyle="None" BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <DockPanel>
+        <local:TitleBar DockPanel.Dock="Top" Title="◆  R O O T L E T">
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="AboutButton" Content="About" Padding="12,3" Margin="0,0,6,0" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                <Button x:Name="SettingsButton" Content="Settings" Padding="12,3" WindowChrome.IsHitTestVisibleInChrome="True"/>
+            </StackPanel>
+        </local:TitleBar>
+        <Grid Margin="16,4,16,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="CHARACTER" Style="{StaticResource Caption}"/>
+                    <ComboBox x:Name="CharacterBox" DisplayMemberPath="Name" TextSearch.TextPath="Name"
+                              IsEditable="True" IsTextSearchEnabled="False" ToolTip="Type to search, Enter to pick"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0" MinHeight="22">
+                        <TextBlock x:Name="Pips" Foreground="{StaticResource Gold}" FontSize="16" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="CharacterInfo" Foreground="{StaticResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="1" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="GOALS" Style="{StaticResource Caption}"/>
+                    <StackPanel x:Name="GoalsPanel"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <CheckBox x:Name="ShowOverlay" Margin="0,0,20,0" VerticalAlignment="Center"/>
+                        <CheckBox x:Name="MoveOverlay" Content="Move overlay" VerticalAlignment="Center"
+                                  IsEnabled="{Binding IsChecked, ElementName=ShowOverlay}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="GameState" Margin="0,8,0,0" FontSize="12" Foreground="{StaticResource Muted}"/>
+                </StackPanel>
+            </Border>
+
+            <DockPanel Grid.Row="2">
+                <TextBlock Text="MATERIALS" Style="{StaticResource Caption}" DockPanel.Dock="Top"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="Materials" ItemTemplate="{StaticResource MaterialRow}"/>
+                </ScrollViewer>
+            </DockPanel>
+
+            <TextBlock x:Name="Status" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}"/>
+        </Grid>
+    </DockPanel>
+</Window>
