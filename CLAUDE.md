@@ -148,6 +148,11 @@ because of the many alternative books.
   (so screenshots/tests don't overwrite real settings). Verified: close -> json written -> restart shows the same character.
   Goals are one set, not per character. `AboutWindow` (button in the title bar): author HaruTzuki, repo link, unofficial disclaimer.
 
+- Repo (2026-12-15): first commit pushed to `main` (README, docs/ screenshots, issue forms, PR template, CODEOWNERS = owner).
+  Ruleset `protect-main` (id 29528922): no direct push/delete/force-push on main, PR + 1 approval + code-owner review required;
+  repo admin may bypass ONLY via a pull request (so the owner can merge their own PRs; GitHub never lets an author approve
+  their own PR). Further changes go through a branch + PR. No LICENSE file yet (owner's decision).
+
 ## What I verified by reading the code (not by running anything)
 
 Reference repos (read-only, MIT-style, by konkers): `konkers/irminsul` v0.2.3,
