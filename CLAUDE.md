@@ -151,7 +151,8 @@ because of the many alternative books.
 - Repo (2026-12-15): first commit pushed to `main` (README, docs/ screenshots, issue forms, PR template, CODEOWNERS = owner).
   Ruleset `protect-main` (id 29528922): no direct push/delete/force-push on main, PR + 1 approval + code-owner review required;
   repo admin may bypass ONLY via a pull request (so the owner can merge their own PRs; GitHub never lets an author approve
-  their own PR). Further changes go through a branch + PR. No LICENSE file yet (owner's decision).
+  their own PR). Further changes go through a branch + PR. MIT LICENSE added (owner's decision). The owner allowed naming Genshin Impact in the
+  repo description and README (still no "Genshin" in the project name, release names or app branding).
 
 ## What I verified by reading the code (not by running anything)
 
