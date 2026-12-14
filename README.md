@@ -79,4 +79,8 @@ You use it at your own risk. Game names, items and artwork belong to their respe
   and decoding library, and the key file `core/keys/gi.json`.
 - Material and cost data: Dimbreath's public data repository, read by `builder/`.
 
+## License
+
+[MIT](LICENSE). The third-party parts keep their own licenses (see Credits).
+
 Made by [HaruTzuki](https://github.com/HaruTzuki).
