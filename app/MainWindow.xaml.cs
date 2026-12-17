@@ -80,8 +80,14 @@ public partial class MainWindow : Window
         var args = Environment.GetCommandLineArgs();
         string? Arg(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
 
-        var dbPath = Arg("--db") ?? Path.Combine(AppContext.BaseDirectory, "rootlet.db");
-        try { catalog = new Catalog(dbPath); }
+        // --db wins; else the downloaded copy, falling back to the bundled one if it is missing or unusable.
+        var bundled = Path.Combine(AppContext.BaseDirectory, "rootlet.db");
+        var dbPath = Arg("--db") ?? (File.Exists(DbUpdater.UserDb) ? DbUpdater.UserDb : bundled);
+        try
+        {
+            try { catalog = new Catalog(dbPath); }
+            catch when (dbPath == DbUpdater.UserDb) { dbPath = bundled; catalog = new Catalog(dbPath); }
+        }
         catch (Exception e)
         {
             MessageBox.Show($"Cannot open {dbPath}\n\n{e.Message}", "Rootlet");
