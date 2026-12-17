@@ -12,7 +12,7 @@ otherwise. Keep the Rust part as small and simple as possible and explain it whe
    captures packets, decodes them, prints JSON lines to stdout. Examples:
    `{"type":"snapshot", "items":[{"id":..,"count":..}], "avatars":[...]}` at login and
    `{"type":"item","id":..,"count":..}` on every inventory change.
-2. **C# app (WPF)**: starts the core as a child process (app manifest `requireAdministrator`,
+2. **C# app (WPF)**: starts the core as a child process (the exe is `asInvoker` and relaunches itself elevated, see Program.cs;
    the child inherits elevation), reads stdout, owns the UI.
    - Local character database (SQLite): the user picks a character; the app computes
      needed vs owned for ascension and/or talents and shows "owned/needed".
@@ -80,7 +80,7 @@ because of the many alternative books.
 - Dev mode without game/admin: `Rootlet.App.exe --feed tests/sample-feed.jsonl [--db path]`.
   `--core path` overrides the core exe. db and core exe are copied next to the app if they exist at
   `rootlet.db` (repo root, build with the builder) and `core/target/release/rootlet-core.exe`.
-- Release build has the `requireAdministrator` manifest (core needs it); Debug does not.
+- Release relaunches itself with UAC (`runas`) if not admin (core needs it); Debug and `--feed`/`--db` do not. NOT `requireAdministrator` in the manifest: Velopack starts the app with CreateProcess, which fails with error 740 on such exes (seen on the first release).
 - NOT verified: how the window looks (only checked that it starts and shows the title), and the real
   core-as-child flow (needs admin + the game). No overlay, no mora/EXP, no persistence of the selection.
 
@@ -239,4 +239,4 @@ yes, but check when writing the core). Command ids change per game patch: expect
   `%APPDATA%\Rootlet\rootlet.db`; swapped in only if it opens with a supported `schema_version`. Bundled db = fallback.
 - The csproj copies `rootlet-core.exe` into publish with an explicit target (the SDK drops that .exe from single-file output).
 - NOT verified: the workflow itself (never run), installing/updating via Velopack on a clean machine, the app starting from the
-  published exe (Release is `requireAdministrator`), SmartScreen/AV behaviour. Full packages only (~65 MB per update, no deltas).
+  published exe (Release relaunches elevated), SmartScreen/AV behaviour. Full packages only (~65 MB per update, no deltas).
