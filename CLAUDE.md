@@ -226,3 +226,17 @@ yes, but check when writing the core). Command ids change per game patch: expect
   Do not publish anything that implies approval.
 - Do not put "Genshin" in the project name, release names or branding.
 - User's machine: Windows. Needs Npcap (for the pcap backend) or `pktmon`, plus admin rights.
+
+## Release + auto-update (2026-12-17)
+
+- Release = push tag `vX.Y.Z` -> `.github/workflows/release.yml` builds core, db, self-contained single-file app
+  (`dotnet publish -r win-x64`), packs with **Velopack** (`vpk`, pinned 1.2.161, same as the NuGet package) and uploads
+  Setup.exe / Portable.zip / update packages / `rootlet.db` to the GitHub Release. Manual run of the workflow = rebuild only
+  `rootlet.db` and attach it to the latest release (after a game-data update).
+- App (`Program.cs`): downloads a newer release in the background and applies it on exit (never restarts mid-game). Skipped
+  when not installed by Velopack, and with `--feed`/`--db`.
+- DB (`DbUpdater.cs`): at every start downloads `releases/latest/download/rootlet.db` (5 s timeout) to
+  `%APPDATA%\Rootlet\rootlet.db`; swapped in only if it opens with a supported `schema_version`. Bundled db = fallback.
+- The csproj copies `rootlet-core.exe` into publish with an explicit target (the SDK drops that .exe from single-file output).
+- NOT verified: the workflow itself (never run), installing/updating via Velopack on a clean machine, the app starting from the
+  published exe (Release is `requireAdministrator`), SmartScreen/AV behaviour. Full packages only (~65 MB per update, no deltas).

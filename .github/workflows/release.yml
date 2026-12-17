@@ -1,0 +1,58 @@
+# Tag `vX.Y.Z` -> builds core + db + app, packs with Velopack, publishes a GitHub Release
+# (Setup.exe, Portable.zip, update packages, rootlet.db). The app updates itself from the latest release.
+# Run manually (workflow_dispatch) to only rebuild rootlet.db after a game-data update and attach it to the latest release.
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Test
+        run: dotnet test tests
+      - name: Build core
+        run: cargo build --release
+        working-directory: core
+      - name: Build db
+        run: dotnet run --project builder -- rootlet.db
+      - name: Publish app
+        run: >
+          dotnet publish app -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o publish
+      - name: Pack and upload
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          dotnet tool install -g vpk --version 1.2.161
+          rm -f publish/*.pdb
+          vpk pack -u Rootlet -v "$VER" -p publish -e Rootlet.App.exe -i app/app.ico -o releases
+          vpk upload github --repoUrl "https://github.com/${{ github.repository }}" --token "$GH_TOKEN" \
+            --publish --releaseName "Rootlet $VER" --tag "$GITHUB_REF_NAME" -o releases
+          gh release upload "$GITHUB_REF_NAME" rootlet.db --clobber
+
+  db-only:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet run --project builder -- rootlet.db
+      - name: Attach to latest release
+        shell: bash
+        run: gh release upload "$(gh release view --json tagName -q .tagName)" rootlet.db --clobber
