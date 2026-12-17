@@ -18,9 +18,9 @@ use pktmon::{
 };
 use serde_json::json;
 
-const SNAPSHOT: u16 = 20892; // full inventory, sent at login
-const ITEM_CHANGE: u16 = 7608; // one item, NEW TOTAL count
-const AVATARS: u16 = 20143; // all characters (level, ascension), sent at login
+const SNAPSHOT: u16 = 28546; // full inventory, sent at login
+const ITEM_CHANGE: u16 = 21789; // one item, NEW TOTAL count
+const AVATARS: u16 = 3249; // all characters (level, ascension), sent at login
 const AVATAR_PROPS: u16 = 561; // one character's props changed (level 4001, ascension 1002), found with --dump
 const PORTS: [u16; 2] = [22101, 22102];
 
@@ -130,7 +130,7 @@ fn handle(command_id: u16, data: &[u8], guids: &mut HashMap<u64, u64>) {
             let items: Vec<_> = fields(data)
                 .into_iter()
                 .filter_map(|(f, v)| match v {
-                    Val::Bytes(b) if f == 2 => item(b),
+                    Val::Bytes(b) if f == 14 => item(b),
                     _ => None,
                 })
                 .map(|(id, count)| json!({"id": id, "count": count}))
@@ -141,7 +141,7 @@ fn handle(command_id: u16, data: &[u8], guids: &mut HashMap<u64, u64>) {
             let avatars: Vec<_> = fields(data)
                 .into_iter()
                 .filter_map(|(f, v)| match v {
-                    Val::Bytes(b) if f == 6 => avatar(b),
+                    Val::Bytes(b) if f == 3 => avatar(b),
                     _ => None,
                 })
                 .map(|(id, guid, level, ascension)| {
@@ -160,7 +160,7 @@ fn handle(command_id: u16, data: &[u8], guids: &mut HashMap<u64, u64>) {
         }
         ITEM_CHANGE => {
             for (f, v) in fields(data) {
-                if let (1, Val::Bytes(b)) = (f, v)
+                if let (14, Val::Bytes(b)) = (f, v)
                     && let Some((id, count)) = item(b)
                 {
                     emit(json!({"type": "item", "id": id, "count": count}));
