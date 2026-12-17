@@ -7,6 +7,19 @@ chosen character **needs** (for example `74/165`), for ascension and talents.
 |---|---|
 | ![Rootlet window](docs/app.png) | ![Rootlet overlay over the game](docs/overlay.png) |
 
+## Install and use
+
+1. Download `Rootlet-win-Setup.exe` from the [latest release](https://github.com/HaruTzuki/rootlet/releases/latest) and run it
+   (or use `Rootlet-win-Portable.zip`, no install needed). No .NET install is required.
+   Windows SmartScreen may warn about an unknown publisher (the app is not code-signed): **More info -> Run anyway**.
+2. Start Rootlet **before** the game logs in. It asks for administrator rights (UAC): this is needed to read the network traffic.
+3. Run the game **windowed or borderless**, and log in. The numbers appear after login.
+4. Pick a character and the ascension/talent goals. Toggle the overlay with `Ctrl+Shift+O`; "Move overlay" lets you drag it.
+
+Updates are automatic: the app downloads new versions in the background and applies them when you close it, and it refreshes
+`rootlet.db` (the material costs) at every start. If nothing shows after a game patch, the packet decoder may need a new release; check the
+[issues](https://github.com/HaruTzuki/rootlet/issues).
+
 ## What it does
 
 - Pick a character (the box is also a search), choose "from → to" for the ascension phase and the three talents.
@@ -36,7 +49,7 @@ so no name matching is needed.
 
 ## Requirements and limits
 
-- Windows 10/11. Needs **administrator** rights (packet capture); the release build asks for it.
+- Windows 10/11. Needs **administrator** rights (packet capture); the app asks for it (UAC) when it starts.
 - The game must run **windowed or borderless**. Overlays cannot draw over exclusive fullscreen.
 - **Start Rootlet before the game logs in.** The encryption key is derived from the login handshake, so
   starting it afterwards shows nothing until you return to the title screen and log in again.
