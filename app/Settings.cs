@@ -22,7 +22,8 @@ public record HotkeySetting(int Modifiers, int Key)
 
 /// <summary>Everything the user can change. Flat on purpose: an older file with only the hotkey still loads (rest = defaults).</summary>
 public record AppSettings(int Modifiers = 2 | 4, int Key = 0x4F, bool ShowStatus = true,
-    int? Character = null, int[]? Goals = null, bool OverlayOn = false, double? OverlayLeft = null, double? OverlayTop = null)
+    int? Character = null, int[]? Goals = null, bool OverlayOn = false, double? OverlayLeft = null, double? OverlayTop = null,
+    ArtifactRule[]? Rules = null, bool ArtifactToasts = true)
 {
     [JsonIgnore] public HotkeySetting Hotkey => new(Modifiers, Key);
 }

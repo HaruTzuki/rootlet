@@ -122,6 +122,8 @@ public partial class MainWindow : Window
         ShowOverlay.Content = $"Show overlay ({hotkey})";
         SettingsButton.Click += (_, _) => OpenSettings();
         AboutButton.Click += (_, _) => new AboutWindow { Owner = this }.ShowDialog();
+        NavLevelUp.Checked += (_, _) => ShowPage(artifacts: false);
+        NavArtifacts.Checked += (_, _) => ShowPage(artifacts: true);
         CharacterBox.SelectionChanged += (_, _) => { UseOwnedAscension(); Recalculate(); };
         // One overlay window for the whole session, only shown/hidden: it keeps the position you dragged it to.
         overlay = new OverlayWindow();
@@ -151,8 +153,9 @@ public partial class MainWindow : Window
             if (!RegisterHotKey(hwnd, HotkeyId, hotkey.Modifiers | ModNoRepeat, hotkey.Key))
                 SetStatus($"Hotkey {hotkey} is already used by another program; change it in Settings or use the checkbox.");
         };
-        Closed += (_, _) => { SaveState(); UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId); overlay?.Close(); try { core?.Kill(true); } catch { /* already gone */ } catalog.Dispose(); };
+        Closed += (_, _) => { SaveState(); UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId); overlay?.Close(); toast?.Close(); try { core?.Kill(true); } catch { /* already gone */ } catalog.Dispose(); };
 
+        inventory.ArtifactDropped += OnArtifactDrop;
         devRun = Arg("--feed") != null;
         RestoreState(characters);
         SetStatus("Waiting for the game login (start the core before the game, then log in).");
@@ -163,6 +166,7 @@ public partial class MainWindow : Window
         if (overlayAlways || args.Contains("--overlay-checked")) ShowOverlay.IsChecked = true;
         UpdateOverlayVisibility();
         if (args.Contains("--settings")) Loaded += (_, _) => OpenSettings();
+        if (args.Contains("--artifacts")) Loaded += (_, _) => NavArtifacts.IsChecked = true;
         if (args.Contains("--about")) Loaded += (_, _) => new AboutWindow { Owner = this }.ShowDialog();
         var feed = Arg("--feed");
         if (feed != null) _ = ReplayFile(feed);
@@ -298,6 +302,86 @@ public partial class MainWindow : Window
         settings = next;
         Settings.Save(settings);
         Status.Visibility = settings.ShowStatus ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    ArtifactData? artifactData;
+    ArtifactsPage? artifactsPage;
+    ToastWindow? toast;
+
+    /// <summary>A new artifact dropped: if it fits a rule, show the pop-up (also when the artifacts window is closed).</summary>
+    void OnArtifactDrop(RawArtifact raw)
+    {
+        if (!settings.ArtifactToasts || settings.Rules is not { Length: > 0 } rules) return;
+        artifactData ??= catalog.Artifacts();
+        if (artifactData.Resolve(raw) is not { } artifact || ArtifactData.BestMatch(rules, artifact) is not { } best) return;
+        ShowToast(ArtifactsPage.ToastRow(artifact, best.Rule, best.Result));
+    }
+
+    void ShowToast(MatchRow row) => (toast ??= new ToastWindow()).Add(row);
+
+    /// <summary>Sidebar: shows the Level Up page or the Artifacts page. The Artifacts page is built the first time it is opened.</summary>
+    void ShowPage(bool artifacts)
+    {
+        if (artifacts) ArtifactsHost.Content ??= CreateArtifactsPage();
+        LevelUpPage.Visibility = artifacts ? Visibility.Collapsed : Visibility.Visible;
+        ArtifactsHost.Visibility = artifacts ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    ArtifactsPage CreateArtifactsPage()
+    {
+        artifactData ??= catalog.Artifacts();
+        var rules = settings.Rules?.ToList() ?? [];
+        // Dev runs start empty and are never saved: seed one example so the screen is not blank.
+        if (devRun && rules.Count == 0)
+        {
+            rules.Add(new ArtifactRule("Crit circlet", null, "circlet", "CRITICAL", ["CRITICAL_HURT", "CHARGE_EFFICIENCY", "ATTACK_PERCENT"], 2));
+            SaveRules(rules); // so the pop-up test sees it (not written to disk in dev runs)
+        }
+        artifactsPage = new ArtifactsPage(artifactData, inventory, rules, SaveRules, settings.ArtifactToasts, SaveToasts, ShowToast, ExportGood);
+        inventory.ArtifactsChanged += () => artifactsPage.Refresh();
+        return artifactsPage;
+    }
+
+    /// <summary>Saves every artifact we know as a GOOD file (what Genshin Optimizer imports). Artifacts only.</summary>
+    void ExportGood()
+    {
+        var owner = (Window)this;
+        if (!inventory.Ready || inventory.Artifacts.Count == 0)
+        {
+            MessageBox.Show(owner, "No artifacts yet: Rootlet reads your inventory when you log in to the game. Start the core, then log in.", "Rootlet");
+            return;
+        }
+        artifactData ??= catalog.Artifacts();
+        var names = catalog.Characters().ToDictionary(c => c.Id, c => c.Name);
+        string WornBy(long guid) => inventory.Equipped.TryGetValue(guid, out var id) ? GoodExport.CharacterKey(id, names.GetValueOrDefault(id)) : "";
+        var artifacts = inventory.Artifacts.Values.Select(artifactData.Resolve).OfType<Artifact>().ToList();
+        var result = GoodExport.Build(artifacts, WornBy);
+        if (artifacts.Count < inventory.Artifacts.Count)
+            result.Skipped.Add($"{inventory.Artifacts.Count - artifacts.Count} not recognised (the game is newer than rootlet.db)");
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export artifacts for Genshin Optimizer", Filter = "GOOD file (*.json)|*.json", DefaultExt = ".json",
+            FileName = $"rootlet-artifacts-{DateTime.Now:yyyy-MM-dd-HHmm}.json",
+        };
+        if (dialog.ShowDialog(owner) != true) return;
+        File.WriteAllText(dialog.FileName, result.Json, new System.Text.UTF8Encoding(false));
+        var text = $"Exported {result.Exported} artifacts to\n{dialog.FileName}\n\nImport it in Genshin Optimizer (its database page). It contains artifacts only.";
+        if (result.Skipped.Count > 0) text += "\n\nLeft out:\n• " + string.Join("\n• ", result.Skipped);
+        text += "\n\nThe list follows drops, upgrades, consumed artifacts, lock changes and re-equipping since your login, as long as Rootlet was running the whole time.";
+        MessageBox.Show(owner, text, "Rootlet");
+    }
+
+    void SaveToasts(bool on)
+    {
+        settings = settings with { ArtifactToasts = on };
+        if (!devRun) Settings.Save(settings);
+    }
+
+    void SaveRules(List<ArtifactRule> rules)
+    {
+        settings = settings with { Rules = rules.ToArray() };
+        if (!devRun) Settings.Save(settings);
     }
 
     void Recalculate()

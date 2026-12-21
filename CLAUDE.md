@@ -240,3 +240,126 @@ yes, but check when writing the core). Command ids change per game patch: expect
 - The csproj copies `rootlet-core.exe` into publish with an explicit target (the SDK drops that .exe from single-file output).
 - NOT verified: the workflow itself (never run), installing/updating via Velopack on a clean machine, the app starting from the
   published exe (Release relaunches elevated), SmartScreen/AV behaviour. Full packages only (~65 MB per update, no deltas).
+
+## Artifacts spike + core (2026-12-21, branch `feat/artifacts`, NOT merged)
+
+Feature: user-defined artifact rules ("Crown of the Befallen, main Crit Rate, wants these substats") that turn green when an
+owned/new artifact matches, plus a real-time export in Genshin Optimizer's GOOD format. Checked on the real logs from 12-17
+(command ids now `28546` snapshot, `21789` change, `3249` avatars: they changed with a patch since the first spike).
+
+- Artifacts travel in the SAME packets as materials (snapshot field 14, change field 14), as items whose field 6 holds
+  `1: { 1: level+1, 4: main prop id, 5: packed roll ids, 8: packed hidden roll ids }` and `3: 1` (probably "locked", unverified).
+  Weapons have `6: { 2: ... }` instead. `5` lists EVERY roll (an upgrade adds one: a +20 artifact has 8-9 entries), so distinct
+  substats = group by propType. `8` = the 4th substat of an artifact that started with 3 (426 cases, only below level 4).
+- Ids resolve through `ExcelBinOutput`: `ReliquaryExcelConfigData` (item id -> `setId`, `equipType` EQUIP_BRACER/NECKLACE/SHOES/RING/DRESS,
+  `rankLevel`, `mainPropDepotId`, `appendPropDepotId`), `ReliquaryMainPropExcelConfigData` (main id -> `propType`, `propDepotId`),
+  `ReliquaryAffixExcelConfigData` (roll id -> `propType`, `propValue`, `depotId`), `ReliquarySetExcelConfigData` (`setId`, `containsList`).
+  The allowed main stats per slot and substats per depot come from `propDepotId` / `depotId`. Set NAMES: via `equipAffixId` (not looked at yet).
+- New drops arrive as level 0 in `21789` (67 seen, none re-sent). Level-ups / new substat unlocks are NOT in that packet: the packet
+  that carries them is still to find (like `561` for avatars). Deleted/fed artifacts: not decoded either, so the list resets at login.
+- Core emits `{"type":"artifacts","artifacts":[...]}` after the snapshot and `{"type":"artifact", guid,id,level,main,rolls,hidden,locked}`
+  per drop. `guid` is ~3.4e18: fits a C# `long`, NOT a JS number. Unit test uses a real drop. Whole-snapshot decode checked only in Python.
+- GOOD export needs `location` (which character wears it): comes from the avatar's equip guid list in `3249` (not decoded yet).
+
+### Artifacts: builder + app model (2026-12-21, same branch)
+
+- **Schema 2** (`Catalog.SchemaVersion` and builder): new tables `ArtifactSets(id,name)`, `ArtifactPieces(item_id,set_id,slot,rarity,name)`
+  (slot = flower|plume|sands|goblet|circlet from EQUIP_BRACER|NECKLACE|SHOES|RING|DRESS), `ArtifactMainProps(id,stat)`,
+  `ArtifactRolls(id,stat,value)`. Stats are `FIGHT_PROP_` names without the prefix. A schema-2 app refuses a schema-1 db (bundled db is the fallback);
+  an OLD app will refuse the new db once it is published. Builder run on commit 69b2f473: 67 sets (1 skipped: no `equipAffixId`), 4305 pieces,
+  old numbers unchanged (124 chars, 313 items, 8556 talent rows). Set name = `EquipAffixExcelConfigData` row with `id == equipAffixId`.
+- **Allowed main stats per slot are hard-coded** in `ArtifactData` (the tables list a superset: no weights; e.g. flat HP / RES for sands).
+  Checked against a real inventory: all 2054 artifacts resolve, observed (slot, main) pairs equal the hard-coded lists, and no artifact has its
+  main stat as a substat.
+- `app/Artifacts.cs`: `RawArtifact` (core line), `Artifact` (resolved; substats summed per stat), `ArtifactRule` (set/slot/main null = any,
+  wanted subs, `MinSubs`, `MinRarity` default 5), `ArtifactData.Match` -> Yes / Maybe (only if the hidden 4th substat counts) / No,
+  `ArtifactData.Problems` (impossible rules), `Stats.Display`. `Inventory.Artifacts` (by guid) + `ArtifactDropped` event (new drops only).
+- Tests: 17 pass (10 new in `tests/ArtifactTests.cs`). A throwaway test also resolved the real snapshot with the real db (2054/2054).
+- NOT done: rule editor UI and persistence of rules, the green highlight / overlay toast, in-session upgrades, GOOD export (+ `location`).
+
+### Artifacts: rule editor window (2026-12-21, same branch)
+
+- `ArtifactsWindow` (title-bar button "Artifacts", not modal, one at a time): left = rule list + editor (name, set, slot, main stat, substat
+  checkboxes, "at least N of them", min stars), right = owned artifacts matching the selected rule (green strip = Yes, amber = Maybe because of
+  the hidden substat, "✔" marks the wanted substats, max 300 rows). A rule with no set/slot/main/substat shows a hint instead of everything.
+  Slot -> allowed main stats; main stat is never offered as a substat (checked by driving the real window with UI Automation).
+- Rules live in `AppSettings.Rules` (`settings.json`), saved on every edit (verified: hard kill + restart keeps the rule); not saved in `--feed` runs.
+  `Inventory.ArtifactsChanged` refreshes the window on the login list and on every drop.
+- Builder now keeps only the affix depots that real pieces use (248 of 350 rolls, exactly the 10 real substats; before, debug stats like
+  ADD_HURT showed up) and throws if the number of substat kinds is outside 8..12.
+- Dev flag `--artifacts` opens the window; with `--feed` it seeds one example rule. 18 tests pass.
+- PITFALL: `Environment.GetFolderPath(ApplicationData)` ignores the `APPDATA` env var, so a test run with a fake APPDATA still writes the REAL
+  `%APPDATA%\Rootlet\settings.json` (I wrote a test rule there once and removed it). To test persistence safely, copy and restore the file.
+- Still NOT done: green highlight/toast in the overlay, in-session upgrades, GOOD export (+ `location`), README mention.
+
+### Artifacts: pop-up (toast) over the game (2026-12-21, same branch)
+
+- `ToastWindow` (separate from the materials overlay, so it works without it): transparent, topmost, click-through, no focus
+  (`WindowStyles.Apply`, now shared with `OverlayWindow`), top centre of the main screen, 440 wide. Shown by `MainWindow.OnArtifactDrop` when a
+  NEW drop (`Inventory.ArtifactDropped`, not the login list) fits a rule (`ArtifactData.BestMatch`: Yes beats Maybe). Drops that arrive together
+  stack (max 4, newest at the bottom); fades out 8 s after the last one. Also shown when the Artifacts window is closed.
+- On/off checkbox + "Test pop-up" button in the Artifacts window; `AppSettings.ArtifactToasts` (default true). "Test" ignores the checkbox.
+- The match-row template moved to `Theme.xaml` (shared by the list and the pop-up).
+- Verified with the real window (feed with 2 matching drops): both rows shown (green 3/3, amber 1/3 +hidden), centred (offset 0 px), ex-styles
+  transparent + noactivate + toolwindow + topmost, not the foreground window, visible 8.5 s incl. fade. 20 tests pass.
+- NOT verified: over the real game (borderless), with the checkbox OFF and a real drop (only the flag is read; "Test" bypasses it), on a
+  multi-monitor setup (it uses the PRIMARY screen's work area, not the game's monitor). No sound (could be an option).
+
+### Artifacts: GOOD export for Genshin Optimizer (2026-12-21, same branch)
+
+- Button "Export for Genshin Optimizer" in the Artifacts window's title bar -> save dialog -> GOOD file (`format:"GOOD", version:3,
+  source:"Rootlet"`, artifacts ONLY: we see no weapons/characters builds). `GoodExport.Build` (pure, tested) + `MainWindow.ExportGood`.
+- Fields: setKey, slotKey, level, rarity, mainStatKey, location, lock, substats, `unactivatedSubstats` (the hidden 4th substat). Values as the
+  game shows them: flat = whole number, percent = one decimal in percent units (4.7, not 0.047). Keys checked against GO's own lists
+  (`libs/gi/consts` + `libs/gi/schema`, fetched from github.com/frzyc/genshin-optimizer, MIT): `GoKey(name)` = no accents/apostrophes/punctuation,
+  PascalCase; all 63 GO set keys are produced by the 67 db set names (4 db sets are unknown to GO). The 63 set keys are copied into
+  `GoodExport.SetKeys`: UPDATE THEM when GO adds a set. Why a list: GO does NOT reject an unknown setKey, it silently uses the FIRST set of its
+  list (`zodEnumWithDefault`), so unknown sets and 1-2 star artifacts (GO supports 3-5) are skipped and reported in the confirmation message.
+  An unknown `location` becomes "" in GO (harmless), so no character list is bundled. Travelers (ids 10000005/10000007) -> "Traveler".
+- `location`: the avatar packet (`3249`) field 5 is a packed list of guids of what the avatar wears (artifacts + weapon). Verified on the
+  real login: 25 avatars x exactly 5 artifacts, 125 distinct, none shared. The core sends it as `equip` per avatar; `Inventory.Equipped` maps guid -> avatar id.
+- Verified on the real inventory (2042 exported + 13 low-star skipped): ZERO violations of GO's schema rules (keys, main stat vs slot, distinct
+  substats, locations, 4 substats at +4 for 5-star), 114 artifacts located on 24 characters. NOT verified: an actual import into GO; the `lock`
+  field (`6.3`) is still only "probably locked".
+- LIMITATION (stated in the confirmation dialog): the export is the login list + new drops. Upgrades (level, new substats) and re-equipping done
+  in-session are NOT tracked yet, so "real time" is only true for new drops until the upgrade/equip packets are found (needs a `--dump` capture
+  while upgrading an artifact; the 12-17 logs have none: `6295`/`23648` that mention artifact guids are world entities / login data).
+- Test pitfall: a save dialog automated with SendKeys saved under the dialog's default name in the user's last folder (`Documents\bruno`);
+  moved to the scratchpad. Prefer a throwaway test that calls `GoodExport` directly over driving the dialog.
+
+### Artifacts: hunting the upgrade / equip / lock / delete packets (2026-12-21, capture NOT done yet)
+
+- `spike/artifact_hunt.py DIR` (read-only): finds the login snapshot by structure (no hard-coded command ids), then lists every later
+  packet that mentions a known artifact guid or carries an artifact-looking item (`1 id, 2 guid, 6{1{1 level+1, 4 main, 5 rolls, 8 hidden}, 3 locked}`),
+  with a per-guid timeline (level / roll count / hidden / locked). `--show CMD` raw-decodes those packets. Tested on the 12-17 Irminsul logs:
+  snapshot found (2054 artifacts), timeline empty = no upgrade in that data (3249 = login equip list, 6295/23648 = login data + world entities, 21789 = drops).
+- Capture protocol (needs admin, Rootlet app CLOSED, core started BEFORE the game): `core\target\release\rootlet-core.exe --dump dump\upgrade > dump\upgrade.jsonl`,
+  log in, then ~10 s apart: (A) enhance a 5-star with fodder artifacts (+4: unlocks the hidden substat; fodder consumed = delete packet),
+  (B) enhance another one that already has 4 substats (+4: roll on an existing substat), (C) lock then unlock one (checks the `6.3` flag),
+  (D) move an artifact to another character (equip change). Then `python -I spike/artifact_hunt.py dump\upgrade`.
+- Release core rebuilt 2026-12-21 (the exe in `core/target/release` was from 12-17, before artifacts/equip).
+
+### Artifacts: upgrade / delete / equip / lock packets FOUND (2026-12-21, real capture, `--dump`)
+
+- Capture lesson: the core only gets the session key if it runs BEFORE the game connects. A re-login or a start with the game already
+  open gave `[diag] decoded commands: 4` forever (raw packets keep rising). Working recipe: close the game completely, start the core,
+  then start the game. The core now prints `[diag] raw packets / decoded commands` to stderr every 10 s and `capture ended: ...` on error.
+- **Upgrade = the same packet as a drop (`21789`)**, now with the full new state (level+1 in `6.1.1`, `6.1.2` = exp, rolls, hidden gone after the
+  4th substat unlocks, `6.3` = locked). Seen: goblet +0 -> +4, 3 rolls + 1 hidden -> 4 rolls, locked. `6.3` IS "locked" (the game showed the lock icon).
+  The app replaces the entry by guid; it only raises `ArtifactDropped` (pop-up) for a guid it did not know.
+- **Fodder = `24623`**: field 13 = list of removed guids (all 13 were artifacts in the snapshot; `6313` is the enhance response with the same list + target
+  in 13). Core emits `artifacts_removed`. Not proven for non-artifact items (the app ignores unknown guids).
+- **Equip = `29234`**: field 5 = artifact guid, 14 = guid of the avatar that now wears it (a swap sends one packet per artifact; checked: artifact worn by avatar A
+  at login -> B, and B's -> A). Core emits `{"type":"equip","guid","avatar"}` (avatar id via the login guid map); `Inventory.Equipped` is updated.
+  Unequipping without a replacement was NOT seen. `2171` has the same data for one artifact (not used).
+- **Lock = `29103`**: the packet has TWO field 6 (first = timestamp, last = artifact guid), `13: 1` = locked, absent = unlocked (3 packets seen: unlock, lock, unlock). An unlock ALSO sends `21789` with the full artifact and `6.3` absent, so the two agree (checked: same guid, +0 5-star with hidden substat, not locked).
+- Headers: every payload starts with fields 3 (counter) and 6 (timestamp) of its own; read the LAST occurrence when a field number collides.
+- Tests: 8 core, 26 app. NOT verified: the new core running in the real app (exe rebuild was blocked by the running capture core), a real in-app upgrade
+  updating the Artifacts window / GOOD export, and these command ids after the next game patch (they change per patch: re-run `--dump` + `artifact_hunt.py`).
+
+### UI: sidebar layout (2026-12-21)
+
+- The main window (default 1060x760, min 900x600) now has a left sidebar (`NavLevelUp`, `NavArtifacts`, style `NavButton` in `Theme.xaml`) and a right-hand
+  content area that switches pages: **Level Up** (character + goals on the left, materials on the right) and **Artifacts**. The status line is at the bottom of the window
+  for both pages. `ArtifactsWindow` became `ArtifactsPage` (a `UserControl`, built the first time it is opened; its Export button is in the page header). About and
+  Settings stay in the title bar. Dev flag `--artifacts` selects the Artifacts page. Checked by screenshot of both pages; 26 tests pass.

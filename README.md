@@ -30,6 +30,21 @@ Updates are automatic: the app downloads new versions in the background and appl
   The overlay only appears while the game is running.
 - Remembers your last character, goals and overlay position.
 
+### Artifacts
+
+- **Rules:** open **Artifacts** in the sidebar and describe the artifact you want: set, slot, main stat, and the substats you care about
+  ("at least 3 of these 4"), plus a minimum star rating. Only possible choices are offered (a Flower is always HP, a main stat is never
+  also a substat).
+- **Your inventory:** the window lists every artifact you own that matches the selected rule. Green means it already fits, amber means it
+  fits only if the hidden fourth substat of a fresh artifact turns out to be a wanted one.
+- **Pop-up while you farm:** when a new drop matches a rule, a small click-through pop-up appears at the top of the screen (can be turned off).
+- **Export for Genshin Optimizer:** the "Export" button writes a file in the GOOD format that you can import into
+  [Genshin Optimizer](https://frzyc.github.io/genshin-optimizer/). It contains artifacts only (set, slot, level, stars, main stat, substats,
+  the hidden substat, locked, and which character wears it). Sets that Genshin Optimizer does not know yet, and 1-2 star artifacts, are
+  skipped and listed in the confirmation message.
+- **Stays current in the session:** new drops, upgrades, artifacts consumed as enhancement fodder, lock changes and moving an artifact to
+  another character are picked up while Rootlet runs. If Rootlet was not running during a change, the list is correct again at the next login.
+
 ## How it works
 
 Rootlet never touches the game. It **passively reads the game's network traffic** (like a packet sniffer) and
@@ -40,7 +55,7 @@ core/     Rust, small: captures + decodes packets, prints JSON lines to stdout
 app/      C# WPF: starts the core, owns the UI and the overlay
 builder/  C# console: builds rootlet.db (characters, items, costs) from public game data
 tests/    xunit tests for the app logic
-spike/    throwaway Python tool used to find the packet command ids
+spike/    throwaway Python tools used to find the packet command ids
 tools/    icon generator
 ```
 
@@ -51,10 +66,11 @@ so no name matching is needed.
 
 - Windows 10/11. Needs **administrator** rights (packet capture); the app asks for it (UAC) when it starts.
 - The game must run **windowed or borderless**. Overlays cannot draw over exclusive fullscreen.
-- **Start Rootlet before the game logs in.** The encryption key is derived from the login handshake, so
-  starting it afterwards shows nothing until you return to the title screen and log in again.
+- **Start Rootlet before the game connects.** The encryption key is derived from the login handshake, so
+  starting it afterwards shows nothing. If nothing appears, close the game completely, start Rootlet, then start the game again
+  (returning to the title screen is not always enough).
 - Packet command ids change with game patches, so after an update the core may need a fix (see `spike/`).
-- Not supported yet: Travelers, mora, EXP books. Talent levels are picked by hand (the game does not send them in the way we read).
+- Not supported yet: Travelers, mora, EXP books, weapons and character builds (the export has artifacts only). Talent levels are picked by hand (the game does not send them in the way we read).
 
 ## Build from source
 

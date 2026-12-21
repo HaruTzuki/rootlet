@@ -9,7 +9,7 @@ public record Need(int ItemId, string Name, int Count, int Rarity);
 /// <summary>Read-only view of rootlet.db (built by Rootlet.Builder).</summary>
 public sealed class Catalog : IDisposable
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     readonly SqliteConnection db;
 
     public Catalog(string path) : this(new SqliteConnection($"Data Source={path};Mode=ReadOnly")) { }
@@ -54,6 +54,14 @@ public sealed class Catalog : IDisposable
         }
         return total.Values.OrderBy(n => n.ItemId).ToList();
     }
+
+    /// <summary>Loads the artifact tables whole (about 5000 small rows) so artifacts can be resolved without queries.</summary>
+    public ArtifactData Artifacts() => new(
+        Query("SELECT item_id, set_id, slot, rarity, name FROM ArtifactPieces", r => (r.GetInt32(0), (r.GetInt32(1), r.GetString(2), r.GetInt32(3), r.GetString(4))))
+            .ToDictionary(x => x.Item1, x => x.Item2),
+        Query("SELECT id, name FROM ArtifactSets", r => (r.GetInt32(0), r.GetString(1))).ToDictionary(x => x.Item1, x => x.Item2),
+        Query("SELECT id, stat FROM ArtifactMainProps", r => (r.GetInt32(0), r.GetString(1))).ToDictionary(x => x.Item1, x => x.Item2),
+        Query("SELECT id, stat, value FROM ArtifactRolls", r => (r.GetInt32(0), (r.GetString(1), r.GetDouble(2)))).ToDictionary(x => x.Item1, x => x.Item2));
 
     public void Dispose() => db.Dispose();
 }

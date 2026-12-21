@@ -5,7 +5,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
-const int SchemaVersion = 1;
+const int SchemaVersion = 2;
 const string Api = "https://gitlab.com/api/v4/projects/83871005/repository/commits?per_page=1";
 const string Raw = "https://gitlab.com/Dimbreath/animegamedata2/-/raw/";
 
@@ -30,6 +30,11 @@ var depots = (await Table("AvatarSkillDepotExcelConfigData")).ToDictionary(d => 
 var skills = (await Table("AvatarSkillExcelConfigData")).ToDictionary(s => s.GetProperty("id").GetInt32());
 var proud = (await Table("ProudSkillExcelConfigData")).ToLookup(p => p.GetProperty("proudSkillGroupId").GetInt32());
 var materials = (await Table("MaterialExcelConfigData")).ToDictionary(m => m.GetProperty("id").GetInt32());
+var relics = await Table("ReliquaryExcelConfigData");
+var relicSets = await Table("ReliquarySetExcelConfigData");
+var relicMains = await Table("ReliquaryMainPropExcelConfigData");
+var relicRolls = await Table("ReliquaryAffixExcelConfigData");
+var equipAffixes = (await Table("EquipAffixExcelConfigData")).GroupBy(e => e.GetProperty("id").GetInt32()).ToDictionary(g => g.Key, g => g.First());
 
 string Name(JsonElement e) => text.GetValueOrDefault(e.GetProperty("nameTextMapHash").GetRawText(), "?");
 // costItems is a fixed-size list padded with empty objects {}.
@@ -59,6 +64,13 @@ Exec("""
     -- talent: 'normal' | 'skill' | 'burst'; cost to REACH `level` (2..10) from level-1
     CREATE TABLE TalentCosts (character_id INTEGER NOT NULL, talent TEXT NOT NULL, level INTEGER NOT NULL, item_id INTEGER NOT NULL, count INTEGER NOT NULL,
         PRIMARY KEY (character_id, talent, level, item_id));
+    -- artifacts (schema 2). Stats are the game's FIGHT_PROP_ names without the prefix (CRITICAL, HP_PERCENT, ...).
+    CREATE TABLE ArtifactSets (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    -- slot: flower | plume | sands | goblet | circlet
+    CREATE TABLE ArtifactPieces (item_id INTEGER PRIMARY KEY, set_id INTEGER NOT NULL, slot TEXT NOT NULL, rarity INTEGER NOT NULL, name TEXT NOT NULL);
+    CREATE TABLE ArtifactMainProps (id INTEGER PRIMARY KEY, stat TEXT NOT NULL);
+    -- one roll of a substat: the packet lists these ids, `value` is what the roll added (fraction for percent stats, e.g. 0.0408)
+    CREATE TABLE ArtifactRolls (id INTEGER PRIMARY KEY, stat TEXT NOT NULL, value REAL NOT NULL);
     """);
 
 var usedItems = new HashSet<int>();
@@ -104,6 +116,30 @@ foreach (var item in usedItems) // only items that appear in some cost
     var m = materials[item];
     Exec("INSERT INTO Items VALUES ($i,$n,$r)", ("$i", item), ("$n", Name(m)), ("$r", m.TryGetProperty("rankLevel", out var r) ? r.GetInt32() : 0));
 }
+// Artifacts. A set without an equipAffixId has no readable name here: skipped, with its pieces.
+const string Prefix = "FIGHT_PROP_";
+string Stat(JsonElement e) => e.GetProperty("propType").GetString()![Prefix.Length..];
+var slots = new Dictionary<string, string> { ["EQUIP_BRACER"] = "flower", ["EQUIP_NECKLACE"] = "plume", ["EQUIP_SHOES"] = "sands", ["EQUIP_RING"] = "goblet", ["EQUIP_DRESS"] = "circlet" };
+var setIds = new HashSet<int>();
+foreach (var set in relicSets)
+{
+    if (!set.TryGetProperty("equipAffixId", out var affix) || !equipAffixes.TryGetValue(affix.GetInt32(), out var row)) continue;
+    var id = set.GetProperty("setId").GetInt32();
+    Exec("INSERT INTO ArtifactSets VALUES ($i,$n)", ("$i", id), ("$n", Name(row)));
+    setIds.Add(id);
+}
+foreach (var piece in relics)
+{
+    if (!piece.TryGetProperty("setId", out var sid) || !setIds.Contains(sid.GetInt32())) continue; // test/placeholder items have no set
+    Exec("INSERT INTO ArtifactPieces VALUES ($i,$s,$l,$r,$n)", ("$i", piece.GetProperty("id").GetInt32()), ("$s", sid.GetInt32()),
+        ("$l", slots[piece.GetProperty("equipType").GetString()!]), ("$r", piece.GetProperty("rankLevel").GetInt32()), ("$n", Name(piece)));
+}
+foreach (var m in relicMains) Exec("INSERT INTO ArtifactMainProps VALUES ($i,$s)", ("$i", m.GetProperty("id").GetInt32()), ("$s", Stat(m)));
+// The affix table also holds depots no artifact uses (debug stats like ADD_HURT): keep only the depots real pieces point to.
+var usedDepots = relics.Where(p => p.TryGetProperty("setId", out var sid) && setIds.Contains(sid.GetInt32()))
+    .Select(p => p.GetProperty("appendPropDepotId").GetInt32()).ToHashSet();
+foreach (var r in relicRolls.Where(r => usedDepots.Contains(r.GetProperty("depotId").GetInt32()))) Exec("INSERT INTO ArtifactRolls VALUES ($i,$s,$v)", ("$i", r.GetProperty("id").GetInt32()), ("$s", Stat(r)), ("$v", r.GetProperty("propValue").GetDouble()));
+
 Exec("INSERT INTO Meta VALUES ('schema_version',$v),('source_commit',$c),('built_at',$t)",
     ("$v", SchemaVersion.ToString()), ("$c", gitRef), ("$t", DateTime.UtcNow.ToString("o")));
 tx.Commit();
@@ -113,5 +149,10 @@ long Scalar(string sql) { using var c = db.CreateCommand(); c.CommandText = sql;
 if (chars < 50) throw new Exception($"only {chars} characters: game data format changed?");
 if (Scalar("SELECT COUNT(*) FROM Items WHERE name='?'") > 0) throw new Exception("items without a name");
 if (Scalar("SELECT COUNT(*) FROM TalentCosts") == 0) throw new Exception("no talent costs");
+if (Scalar("SELECT COUNT(*) FROM ArtifactSets") < 30) throw new Exception("too few artifact sets: game data format changed?");
+if (Scalar("SELECT COUNT(*) FROM ArtifactPieces WHERE name='?'") > 0) throw new Exception("artifact pieces without a name");
+if (Scalar("SELECT COUNT(*) FROM ArtifactPieces WHERE rarity=5") == 0 || Scalar("SELECT COUNT(*) FROM ArtifactRolls") == 0) throw new Exception("no artifact pieces/rolls");
+if (Scalar("SELECT COUNT(DISTINCT stat) FROM ArtifactRolls") is < 8 or > 12) throw new Exception("unexpected number of substat kinds: game data format changed?");
 Console.WriteLine($"{outPath}: {chars} characters, {Scalar("SELECT COUNT(*) FROM Items")} items, " +
-    $"{Scalar("SELECT COUNT(*) FROM AscensionCosts")} ascension rows, {Scalar("SELECT COUNT(*) FROM TalentCosts")} talent rows, commit {gitRef[..8]}");
+    $"{Scalar("SELECT COUNT(*) FROM AscensionCosts")} ascension rows, {Scalar("SELECT COUNT(*) FROM TalentCosts")} talent rows, " +
+    $"{Scalar("SELECT COUNT(*) FROM ArtifactSets")} artifact sets, {Scalar("SELECT COUNT(*) FROM ArtifactPieces")} pieces, commit {gitRef[..8]}");

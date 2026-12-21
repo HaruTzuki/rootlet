@@ -16,7 +16,7 @@ public class CoreTests
             CREATE TABLE Characters (id INTEGER PRIMARY KEY, name TEXT NOT NULL, rarity INTEGER NOT NULL);
             CREATE TABLE AscensionCosts (character_id INT, phase INT, item_id INT, count INT);
             CREATE TABLE TalentCosts (character_id INT, talent TEXT, level INT, item_id INT, count INT);
-            INSERT INTO Meta VALUES ('schema_version','1');
+            INSERT INTO Meta VALUES ('schema_version','2');
             INSERT INTO Items VALUES (1,'Flower',1),(2,'Book',2);
             INSERT INTO Characters VALUES (7,'Test',5);
             INSERT INTO AscensionCosts VALUES (7,1,1,3),(7,2,1,10),(7,3,1,20);

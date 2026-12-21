@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -9,10 +8,6 @@ namespace Rootlet.App;
 /// Only visible over the game in windowed/borderless mode, not exclusive fullscreen.</summary>
 public partial class OverlayWindow : Window
 {
-    const int GwlExStyle = -20, Transparent = 0x20, ToolWindow = 0x80, NoActivate = 0x08000000;
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hWnd, int index);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr hWnd, int index, int value);
-
     public OverlayWindow()
     {
         InitializeComponent();
@@ -33,10 +28,5 @@ public partial class OverlayWindow : Window
         if (new WindowInteropHelper(this).Handle != IntPtr.Zero) Apply();
     }
 
-    void Apply()
-    {
-        var hwnd = new WindowInteropHelper(this).Handle;
-        var style = GetWindowLong(hwnd, GwlExStyle) | ToolWindow | NoActivate;
-        SetWindowLong(hwnd, GwlExStyle, movable ? style & ~Transparent : style | Transparent);
-    }
+    void Apply() => WindowStyles.Apply(this, !movable);
 }
