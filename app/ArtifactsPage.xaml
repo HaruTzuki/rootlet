@@ -1,0 +1,87 @@
+<UserControl x:Class="Rootlet.App.ArtifactsPage"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Rootlet.App"
+        Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="14">
+    <UserControl.Resources>
+        <DataTemplate x:Key="RuleLineTemplate">
+            <StackPanel Margin="2,3">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button x:Name="ExportButton" Content="Export for Genshin Optimizer" Padding="12,3" DockPanel.Dock="Right"
+                    ToolTip="Saves all your artifacts as a GOOD file that Genshin Optimizer can import"/>
+            <TextBlock Text="ARTIFACTS" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0"/>
+        </DockPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: the rules and the editor of the selected one. -->
+            <DockPanel>
+                <TextBlock Text="RULES" Style="{StaticResource Caption}" DockPanel.Dock="Top"/>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button x:Name="NewButton" Content="New rule" Padding="12,3" Margin="0,0,8,0"/>
+                    <Button x:Name="DeleteButton" Content="Delete" Padding="12,3" Margin="0,0,8,0"/>
+                    <Button x:Name="TestButton" Content="Test pop-up" Padding="12,3"/>
+                </StackPanel>
+                <CheckBox x:Name="ToastBox" DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <TextBlock Text="Show a pop-up over the game when a new drop matches a rule" TextWrapping="Wrap" FontSize="12"/>
+                </CheckBox>
+                <ListBox x:Name="RuleList" DockPanel.Dock="Top" Height="104" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource RuleLineTemplate}"
+                         Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" Margin="0,0,0,10"/>
+                <Border x:Name="EditorCard" Style="{StaticResource Card}" Margin="0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="NAME" Style="{StaticResource Caption}"/>
+                            <TextBox x:Name="NameBox" Padding="4" Margin="0,0,0,10"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="SET" Style="{StaticResource Caption}"/>
+                                    <ComboBox x:Name="SetBox" DisplayMemberPath="Label"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="SLOT" Style="{StaticResource Caption}"/>
+                                    <ComboBox x:Name="SlotBox" DisplayMemberPath="Label"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="MAIN STAT" Style="{StaticResource Caption}"/>
+                            <ComboBox x:Name="MainBox" DisplayMemberPath="Label" Margin="0,0,0,10"/>
+                            <TextBlock Text="SUBSTATS I WANT" Style="{StaticResource Caption}"/>
+                            <WrapPanel x:Name="SubsPanel" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="At least" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                                <ComboBox x:Name="MinBox" Width="60" Margin="8,0"/>
+                                <TextBlock Text="of them" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Text="Min stars" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="24,0,0,0"/>
+                                <ComboBox x:Name="RarityBox" Width="60" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ProblemsText" TextWrapping="Wrap" FontSize="12" Foreground="#E0A458" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </DockPanel>
+
+            <!-- Right: owned artifacts that match the selected rule. -->
+            <DockPanel Grid.Column="2">
+                <TextBlock Text="MATCHES" Style="{StaticResource Caption}" DockPanel.Dock="Top"/>
+                <TextBlock x:Name="MatchSummary" DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="Matches" ItemTemplate="{StaticResource MatchRowTemplate}"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

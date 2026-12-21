@@ -77,6 +77,36 @@
         </Setter>
     </Style>
 
+    <!-- Sidebar entry: a radio button that looks like a menu item (gold bar on the left when selected). -->
+    <Style x:Key="NavButton" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Box" Background="Transparent" Padding="16,11" Margin="0,0,0,2">
+                        <Grid>
+                            <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="-16,-11,0,-11" Background="{StaticResource Gold}" Visibility="Collapsed"/>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="#262C3F"/>
+                            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{StaticResource CardBg}"/>
+                            <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="{StaticResource Gold}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource CardBg}"/>
         <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
@@ -119,6 +149,33 @@
             <DataTrigger Binding="{Binding Done}" Value="True">
                 <Setter TargetName="Count" Property="Foreground" Value="{StaticResource Done}"/>
                 <Setter TargetName="Bar" Property="Foreground" Value="{StaticResource Done}"/>
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- One matching artifact: coloured strip (green = matches, amber = maybe), set/slot/level, stats, badge. -->
+    <DataTemplate x:Key="MatchRowTemplate">
+        <Border Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1"
+                CornerRadius="4" Margin="0,0,0,4" ClipToBounds="True">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="5"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="{Binding Strip}"/>
+                <DockPanel Grid.Column="1" Margin="10,6,10,7">
+                    <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontWeight="SemiBold" Margin="16,0,0,0"
+                               VerticalAlignment="Center" Foreground="{StaticResource Gold}"/>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Yes}" Value="True">
+                <Setter TargetName="Badge" Property="Foreground" Value="{StaticResource Done}"/>
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
