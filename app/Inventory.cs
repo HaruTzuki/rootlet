@@ -7,6 +7,9 @@ public sealed class Inventory
 {
     readonly Dictionary<int, int> counts = new();
 
+    /// <summary>True when the core says the game server's data stream stopped (a missed network segment): what we show is no longer live.</summary>
+    public bool Stalled { get; private set; }
+
     /// <summary>False until the login snapshot arrived: before that we know nothing, not even zeros.</summary>
     public bool Ready { get; private set; }
 
@@ -68,6 +71,8 @@ public sealed class Inventory
                 foreach (var g in r.GetProperty("guids").EnumerateArray()) removed |= Artifacts.Remove(g.GetInt64());
                 if (removed) ArtifactsChanged?.Invoke();
                 break;
+            case "stalled": Stalled = true; break;
+            case "recovered": Stalled = false; break;
             case "equip": // an artifact moved to another character (a swap sends one line per artifact)
                 Equipped[r.GetProperty("guid").GetInt64()] = r.GetProperty("avatar").GetInt32();
                 ArtifactsChanged?.Invoke();

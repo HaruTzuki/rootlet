@@ -422,6 +422,7 @@ public partial class MainWindow : Window
         try
         {
             var wasReady = inventory.Ready;
+            var wasStalled = inventory.Stalled;
             var hadAvatars = inventory.Avatars.Count > 0;
             var changedAvatar = inventory.Apply(line);
             if (changedAvatar != null && CharacterBox.SelectedItem is CharacterItem sel && sel.Id == changedAvatar)
@@ -431,6 +432,8 @@ public partial class MainWindow : Window
             }
             if (!hadAvatars && inventory.Avatars.Count > 0) { UseOwnedAscension(); Recalculate(); } // character was picked before login
             if (!wasReady && inventory.Ready) SetStatus("Connected: live inventory.");
+            if (!wasStalled && inventory.Stalled) SetStatus("Lost the game's data stream: numbers may be out of date. Log out and back in (or restart the game after starting Rootlet).");
+            if (wasStalled && !inventory.Stalled) SetStatus("Live again.");
             Render();
         }
         catch (Exception e) { SetStatus($"Bad line from core: {e.Message}"); }

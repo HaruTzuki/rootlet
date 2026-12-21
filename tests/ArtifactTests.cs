@@ -278,4 +278,14 @@ public class ArtifactTests
         inv.Apply("""{"type":"artifacts","artifacts":[]}"""); // relogin replaces the list
         Assert.Empty(inv.Artifacts);
     }
+
+    [Fact]
+    public void Inventory_remembers_when_the_server_stream_stalls()
+    {
+        var inv = new Inventory();
+        inv.Apply("{\"type\":\"stalled\"}");
+        Assert.True(inv.Stalled);
+        inv.Apply("{\"type\":\"recovered\"}");
+        Assert.False(inv.Stalled);
+    }
 }

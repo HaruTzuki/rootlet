@@ -158,6 +158,16 @@ fn avatar(msg: &[u8]) -> Option<(u64, u64, u64, u64)> {
     Some((int(msg, 1)?, int(msg, 2).unwrap_or(0), prop(4001)?, prop(1002).unwrap_or(0)))
 }
 
+/// True when the Ethernet/IPv4/UDP packet comes FROM the game server (source port 22101/22102).
+/// The game library hides the direction, but we need it to notice when the server's data stream stops.
+fn from_server(p: &[u8]) -> bool {
+    if p.len() < 14 + 20 + 8 || p[12] != 0x08 || p[13] != 0x00 {
+        return false; // not IPv4
+    }
+    let udp = 14 + (p[14] & 0x0f) as usize * 4;
+    p.get(udp..udp + 2).is_some_and(|b| PORTS.contains(&u16::from_be_bytes([b[0], b[1]])))
+}
+
 fn emit(v: serde_json::Value) {
     println!("{v}"); // one JSON object per line; stdout is the C# app's input
 }
@@ -268,6 +278,10 @@ fn main() -> Result<()> {
 
     // Diagnostics on stderr (stdout is the JSON contract): how many raw packets arrive vs how many commands we decode.
     let (mut pkts, mut cmds_seen, mut last) = (0u64, 0u64, std::time::Instant::now());
+    // Health of the SERVER stream. If a UDP segment is missed during a big message (e.g. the login), the library waits for it
+    // forever: server packets keep arriving but no server command is ever decoded again. Then we tell the app to log in again.
+    let (mut srv_pkts, mut srv_cmds) = (0u64, 0u64);
+    let (mut last_srv_pkt, mut last_srv_cmd, mut stalled) = (None::<std::time::Instant>, None::<std::time::Instant>, false);
     loop {
         let packet = match capture.next_packet() {
             Ok(p) => p,
@@ -277,12 +291,36 @@ fn main() -> Result<()> {
             }
         };
         pkts += 1;
-        if last.elapsed().as_secs() >= 10 {
-            eprintln!("[diag] raw packets: {pkts}, decoded commands: {cmds_seen}");
-            last = std::time::Instant::now();
+        let bytes = packet.payload.to_vec().clone();
+        let srv = from_server(&bytes);
+        let now = std::time::Instant::now();
+        if srv {
+            srv_pkts += 1;
+            last_srv_pkt = Some(now);
+            last_srv_cmd.get_or_insert(now); // the clock starts with the first server packet
         }
-        if let Some(GamePacket::Commands(cmds)) = sniffer.receive_packet(packet.payload.to_vec().clone()) {
+        if last.elapsed().as_secs() >= 10 {
+            eprintln!("[diag] raw packets: {pkts}, decoded commands: {cmds_seen}, from server: {srv_pkts} packets / {srv_cmds} commands");
+            last = now;
+        }
+        if let (Some(p), Some(c)) = (last_srv_pkt, last_srv_cmd)
+            && !stalled
+            && now.duration_since(p).as_secs() < 5
+            && now.duration_since(c).as_secs() >= 20
+        {
+            stalled = true;
+            emit(json!({"type": "stalled"}));
+        }
+        if let Some(GamePacket::Commands(cmds)) = sniffer.receive_packet(bytes) {
             cmds_seen += cmds.len() as u64;
+            if srv && !cmds.is_empty() {
+                srv_cmds += cmds.len() as u64;
+                last_srv_cmd = Some(now);
+                if stalled {
+                    stalled = false;
+                    emit(json!({"type": "recovered"}));
+                }
+            }
             for c in cmds {
                 if let Some(dir) = &dump {
                     // Same file naming as Irminsul's packet_log, so spike/packetlog.py reads it.
@@ -308,6 +346,21 @@ mod tests {
         let weapon = [0x08, 0xc1, 0x57, 0x32, 0x02, 0x12, 0x00]; // 1: 11201, 6: {...}
         assert_eq!(item(&weapon), None);
         assert_eq!(fields(&[0x08, 0x96]).len(), 0); // truncated varint must not panic
+    }
+
+    // Direction comes from the UDP source port: the server sends FROM 22101/22102, the client sends TO them.
+    #[test]
+    fn direction_from_udp_source_port() {
+        let mut p = vec![0u8; 14 + 20 + 8 + 4];
+        p[12] = 0x08; // IPv4
+        p[14] = 0x45; // header length 5 words
+        p[34..36].copy_from_slice(&22102u16.to_be_bytes()); // source port
+        p[36..38].copy_from_slice(&51000u16.to_be_bytes());
+        assert!(from_server(&p));
+        p[34..36].copy_from_slice(&51000u16.to_be_bytes());
+        p[36..38].copy_from_slice(&22102u16.to_be_bytes());
+        assert!(!from_server(&p));
+        assert!(!from_server(&p[..10])); // too short must not panic
     }
 
     // Real new-artifact drop (21789, 2026-12-17): 5-star circlet, Def% main, 3 rolls + 1 hidden substat.

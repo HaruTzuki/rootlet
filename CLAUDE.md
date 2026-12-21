@@ -363,3 +363,16 @@ owned/new artifact matches, plus a real-time export in Genshin Optimizer's GOOD 
   content area that switches pages: **Level Up** (character + goals on the left, materials on the right) and **Artifacts**. The status line is at the bottom of the window
   for both pages. `ArtifactsWindow` became `ArtifactsPage` (a `UserControl`, built the first time it is opened; its Export button is in the page header). About and
   Settings stay in the title bar. Dev flag `--artifacts` selects the Artifacts page. Checked by screenshot of both pages; 26 tests pass.
+
+### Live item updates "not working": what it really was (2026-12-21)
+
+- The core WAS emitting `item` lines (checked: Damaged Flint 16 -> 19 in a standalone run). I misread it twice:
+  1. `core.exe > file.jsonl` in PowerShell buffers in 4 KB blocks, so short lines appear late. Test with a pipe or read the file after the core exits.
+  2. `--dump` writes one file per command INSIDE the capture loop; in 3 of 5 captures the server stream died ~2 s after login (the large login messages
+     26811/28546 were lost), so those dumps cannot prove that a packet is missing. Always compare raw vs decoded commands per direction before concluding anything.
+- Probable cause of the real symptom ("materials did not load, worked after re-login"): pktmon missed one UDP segment during the login burst; the KCP layer in
+  auto-artifactarium waits forever for it, so server packets keep arriving but no server command is decoded (client commands still are, so `decoded commands` keeps rising).
+  NOT confirmed: pktmon only reports missed packets through the `log` crate and the core has no logger.
+- Added: the core derives the direction from the UDP source port (`from_server`), prints `from server: N packets / M commands` in the `[diag]` line, and emits
+  `{"type":"stalled"}` when server packets arrive but no server command was decoded for 20 s (and `{"type":"recovered"}`). `Inventory.Stalled` + a status message
+  in the app. A false alarm is possible during a very quiet 20 s. 9 core tests, 27 app tests. NOT verified in the real game.
